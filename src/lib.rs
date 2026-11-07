@@ -912,6 +912,20 @@ fn fill_todo(
             || pattern.as_str().is_empty()
             || pattern.as_str() == "."
             || pattern.as_str() == "..");
+    let literal_continuation = || {
+        let s = pattern.as_str();
+        let special = "." == s || ".." == s;
+        let next_path = if curdir {
+            PathBuf::from(s)
+        } else {
+            path.join(s)
+        };
+        let next_path = PathWrapper::from_path(next_path);
+        ((special && is_dir)
+            || (!special
+                && (fs::metadata(&next_path).is_ok() || fs::symlink_metadata(&next_path).is_ok())))
+        .then_some(next_path)
+    };
     match (direct_literal, is_dir) {
         (true, _) => {
             debug_assert!(
@@ -921,25 +935,12 @@ fn fill_todo(
                     .all(|tok| matches!(tok, PatternToken::Char(_))),
                 "broken invariant: pattern has metachars but shouldn't"
             );
-            let s = pattern.as_str();
-
             // This pattern component doesn't have any metacharacters, so we
             // don't need to read the current directory to know where to
             // continue. So instead of passing control back to the iterator,
             // we can just check for that one entry and potentially recurse
             // right away.
-            let special = "." == s || ".." == s;
-            let next_path = if curdir {
-                PathBuf::from(s)
-            } else {
-                path.join(s)
-            };
-            let next_path = PathWrapper::from_path(next_path);
-            if (special && is_dir)
-                || (!special
-                    && (fs::metadata(&next_path).is_ok()
-                        || fs::symlink_metadata(&next_path).is_ok()))
-            {
+            if let Some(next_path) = literal_continuation() {
                 add(todo, next_path);
             }
         }
@@ -977,16 +978,7 @@ fn fill_todo(
                                 .unwrap_or(false)
                         })
                     {
-                        let s = pattern.as_str();
-                        let next_path = if curdir {
-                            PathBuf::from(s)
-                        } else {
-                            path.join(s)
-                        };
-                        let next_path = PathWrapper::from_path(next_path);
-                        if fs::metadata(&next_path).is_ok()
-                            || fs::symlink_metadata(&next_path).is_ok()
-                        {
+                        if let Some(next_path) = literal_continuation() {
                             add(todo, next_path);
                         }
                     }
@@ -1007,10 +999,20 @@ fn fill_todo(
                     }
                 }
                 Err(e) => {
-                    todo.push(Err(GlobError {
-                        path: path.to_path_buf(),
-                        error: e,
-                    }));
+                    let next_path =
+                        if e.kind() == io::ErrorKind::PermissionDenied && !pattern.has_metachars {
+                            literal_continuation()
+                        } else {
+                            None
+                        };
+                    if let Some(next_path) = next_path {
+                        add(todo, next_path);
+                    } else {
+                        todo.push(Err(GlobError {
+                            path: path.to_path_buf(),
+                            error: e,
+                        }));
+                    }
                 }
             }
         }
