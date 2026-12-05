@@ -489,5 +489,12 @@ fn recursive_wildcard_then_parent_dir_component() {
 
     assert_eq!(found, expected);
 
+    let pattern = format!("{}/a/b/**/..", root.display());
+    let mut found: Vec<PathBuf> = glob(&pattern).unwrap().map(|r| r.unwrap()).collect();
+    found.sort();
+    let mut expected = vec![root.join("a/b/.."), root.join("a/b/c/..")];
+    expected.sort();
+    assert_eq!(found, expected);
+
     let _ = fs::remove_dir_all(&root);
 }
