@@ -471,3 +471,23 @@ fn main() {
         );
     }
 }
+
+#[test]
+fn recursive_wildcard_then_parent_dir_component() {
+    let root = env::temp_dir().join(format!("glob-rec-parent-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("a/b/c")).unwrap();
+    fs::File::create(root.join("a/f.txt")).unwrap();
+    fs::File::create(root.join("a/b/f.txt")).unwrap();
+
+    let pattern = format!("{}/a/b/**/../f.txt", root.display());
+    let mut found: Vec<PathBuf> = glob(&pattern).unwrap().map(|r| r.unwrap()).collect();
+    found.sort();
+
+    let mut expected = vec![root.join("a/b/../f.txt"), root.join("a/b/c/../f.txt")];
+    expected.sort();
+
+    assert_eq!(found, expected);
+
+    let _ = fs::remove_dir_all(&root);
+}

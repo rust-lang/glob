@@ -978,6 +978,18 @@ fn fill_todo(
                             }
                         }
                     }
+
+                    // A recursive pattern also matches zero components, so the
+                    // pattern after it applies to this directory too. That is
+                    // normally handled by matching the directory's own file name
+                    // against the next pattern, which cannot work for . and ..
+                    // because they never show up in a directory listing.
+                    if pattern.is_recursive && idx + 1 < patterns.len() {
+                        let next = &patterns[idx + 1];
+                        if !next.has_metachars && matches!(next.as_str(), "." | "..") {
+                            fill_todo(todo, patterns, idx + 1, path, options);
+                        }
+                    }
                 }
                 Err(e) => {
                     todo.push(Err(GlobError {
