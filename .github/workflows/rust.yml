@@ -11,6 +11,8 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   test:
     name: Tests
@@ -29,11 +31,16 @@ jobs:
         include:
           - channel: beta
             os: ubuntu-26.04
+    env:
+      MATRIX_CHANNEL: ${{ matrix.channel }}
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - run: rustup default ${{ matrix.channel }} && rustup update --no-self-update
+      with:
+        persist-credentials: false
+    - run: rustup default ${MATRIX_CHANNEL} && rustup update --no-self-update
+      shell: bash
     - run: cargo test --all
 
   clippy:
@@ -42,6 +49,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Update rust
       run: |
@@ -59,6 +68,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - run: |
         msrv="$(
           cargo metadata --format-version 1 |
@@ -75,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - name: Install Rust
       run: |
         rustup default nightly
@@ -96,4 +109,6 @@ jobs:
     steps:
       # Manually check the status of all dependencies. `if: failure()` does not work.
       - name: check if any dependency failed
-        run: jq --exit-status 'all(.result == "success")' <<< '${{ toJson(needs) }}'
+        run: jq --exit-status 'all(.result == "success")' <<< "${JSON_NEEDS}"
+        env:
+          JSON_NEEDS: ${{ toJson(needs) }}
