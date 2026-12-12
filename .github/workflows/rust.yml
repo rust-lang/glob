@@ -29,13 +29,16 @@ jobs:
         include:
           - channel: beta
             os: ubuntu-26.04
+    env:
+      MATRIX_CHANNEL: ${{ matrix.channel }}
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - run: rustup default ${{ matrix.channel }} && rustup update --no-self-update
+    - run: rustup default ${MATRIX_CHANNEL} && rustup update --no-self-update
+      shell: bash
     - run: cargo test --all
 
   clippy:
