@@ -58,7 +58,7 @@
 #![doc(
     html_logo_url = "https://www.rust-lang.org/logos/rust-logo-128x128-blk-v2.png",
     html_favicon_url = "https://www.rust-lang.org/favicon.ico",
-    html_root_url = "https://docs.rs/glob/0.3.1"
+    html_root_url = "https://docs.rs/glob/0.3.4"
 )]
 #![deny(missing_docs)]
 #![allow(clippy::while_let_loop)]
