@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5](https://github.com/rust-lang/glob/compare/v0.3.4...v0.3.5) - 2026-12-14
+
+### Other
+
+- Add a 7-day cooldown to Dependabot
+- Grant minimum required permissions
+- Disable all permissions by default
+- Expand `toJson(needs)` in `env`
+- Expand `matrix.channel` in `env`
+- Disable credential persistence
+- Pin `release-plz/action` to 0.5.149 hash
+- Rename `MarcoIeni/release-plz-action`
+- Switch to trusted publishing and rename default branch to main ([#192](https://github.com/rust-lang/glob/pull/192))
+
 ## [0.3.4](https://github.com/rust-lang/glob/compare/v0.3.3...v0.3.4) - 2026-07-21
 
 - Cache filename for sorting in `fill_todo` ([#181](https://github.com/rust-lang/glob/pull/181))
