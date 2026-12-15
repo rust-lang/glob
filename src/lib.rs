@@ -1017,26 +1017,28 @@ fn in_char_specifiers(specifiers: &[CharSpecifier], c: char, options: MatchOptio
                 }
             }
             CharRange(start, end) => {
+                let range = start..=end;
+                if range.contains(&c) {
+                    return true;
+                }
+
                 // FIXME: work with non-ascii chars properly (issue #1347)
-                if !options.case_sensitive && c.is_ascii() && start.is_ascii() && end.is_ascii() {
-                    let start = start.to_ascii_lowercase();
-                    let end = end.to_ascii_lowercase();
+                if !options.case_sensitive
+                    && c.is_ascii_alphabetic()
+                    && start.is_ascii()
+                    && end.is_ascii()
+                {
+                    let lowercase = c.to_ascii_lowercase();
+                    if range.contains(&lowercase) || range.contains(&c.to_ascii_uppercase()) {
+                        return true;
+                    }
 
-                    let start_up = start.to_uppercase().next().unwrap();
-                    let end_up = end.to_uppercase().next().unwrap();
-
-                    // only allow case insensitive matching when
-                    // both start and end are within a-z or A-Z
-                    if start != start_up && end != end_up {
-                        let c = c.to_ascii_lowercase();
-                        if c >= start && c <= end {
+                    if start.is_ascii_alphabetic() && end.is_ascii_alphabetic() {
+                        let folded_range = start.to_ascii_lowercase()..=end.to_ascii_lowercase();
+                        if folded_range.contains(&lowercase) {
                             return true;
                         }
                     }
-                }
-
-                if c >= start && c <= end {
-                    return true;
                 }
             }
         }
@@ -1364,6 +1366,31 @@ mod test {
         assert!(pat.matches_with("abcdefg", options));
         assert!(pat.matches_with("ABCDEFG", options));
         assert!(pat.matches_with("AbCdEfG", options));
+    }
+
+    #[test]
+    fn test_case_insensitive_range_with_non_letter_bounds() {
+        let options = MatchOptions {
+            case_sensitive: false,
+            ..MatchOptions::new()
+        };
+        for (range, candidate) in [("[0-Z]", "a"), ("[a-~]", "Z")] {
+            let pattern = Pattern::new(range).unwrap();
+            assert!(pattern.matches_with(candidate, options));
+            assert!(!pattern.matches(candidate));
+        }
+    }
+
+    #[test]
+    fn test_case_insensitive_negated_range_with_non_letter_bounds() {
+        let options = MatchOptions {
+            case_sensitive: false,
+            ..MatchOptions::new()
+        };
+        let pattern = Pattern::new("[!0-Z]").unwrap();
+        assert!(!pattern.matches_with("a", options));
+        assert!(pattern.matches_with("~", options));
+        assert!(pattern.matches("a"));
     }
 
     #[test]
