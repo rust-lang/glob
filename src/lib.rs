@@ -162,6 +162,51 @@ pub fn glob(pattern: &str) -> Result<Paths, PatternError> {
     glob_with(pattern, MatchOptions::new())
 }
 
+/// Split a pattern into path components on separators, without splitting
+/// on separators that appear inside a `[...]` character class (for example
+/// the `/` in `a/[b/c]` is part of the class, not a path separator).
+///
+/// The pattern is assumed to have already been validated by
+/// [`Pattern::new`], so every `[` starts a well-formed character class.
+fn split_pattern_components(pattern: &str) -> Vec<&str> {
+    let mut components = Vec::new();
+    let mut start = 0;
+    let mut chars = pattern.char_indices().peekable();
+
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '[' => {
+                // Skip over the character class, mirroring `Pattern::new`:
+                // an optional leading `!`, at least one character, then
+                // the closing `]`.
+                if matches!(chars.peek(), Some((_, '!'))) {
+                    chars.next();
+                }
+                // The first character of the class cannot close it.
+                chars.next();
+                for (_, c) in chars.by_ref() {
+                    if c == ']' {
+                        break;
+                    }
+                }
+            }
+            c if path::is_separator(c) => {
+                components.push(&pattern[start..i]);
+                start = i + c.len_utf8();
+            }
+            _ => {}
+        }
+    }
+
+    // Like `split_terminator`, a trailing separator does not produce a
+    // final empty component, and an empty pattern has no components.
+    if start < pattern.len() {
+        components.push(&pattern[start..]);
+    }
+
+    components
+}
+
 /// Return an iterator that produces all the `Path`s that match the given
 /// pattern using the specified match options, which may be absolute or relative
 /// to the current working directory.
@@ -244,8 +289,7 @@ pub fn glob_with(pattern: &str, options: MatchOptions) -> Result<Paths, PatternE
     let scope = PathWrapper::from_path(scope);
 
     let mut dir_patterns = Vec::new();
-    let components =
-        pattern[cmp::min(root_len, pattern.len())..].split_terminator(path::is_separator);
+    let components = split_pattern_components(&pattern[cmp::min(root_len, pattern.len())..]);
 
     for component in components {
         dir_patterns.push(Pattern::new(component)?);
@@ -1110,7 +1154,8 @@ impl MatchOptions {
 
 #[cfg(test)]
 mod test {
-    use super::{glob, MatchOptions, Pattern};
+    use super::{glob, split_pattern_components, MatchOptions, Pattern};
+    use std::fs;
     use std::path::Path;
 
     #[test]
@@ -1144,6 +1189,37 @@ mod test {
     fn test_glob_errors() {
         assert!(glob("a/**b").err().unwrap().pos == 4);
         assert!(glob("abc[def").err().unwrap().pos == 3);
+    }
+
+    #[test]
+    fn test_glob_separator_in_character_class() {
+        // A separator inside a `[...]` class is part of the class, not a
+        // path separator: `Pattern::new` accepts these patterns, so
+        // `glob` must accept them too.
+        assert_eq!(split_pattern_components("a/[b/c]"), vec!["a", "[b/c]"]);
+        assert_eq!(split_pattern_components("[!/]/x"), vec!["[!/]", "x"]);
+        assert_eq!(split_pattern_components("[]/]/x"), vec!["[]/]", "x"]);
+        assert_eq!(split_pattern_components("a/b/"), vec!["a", "b"]);
+        assert_eq!(split_pattern_components(""), Vec::<&str>::new());
+
+        assert!(glob("a/[b/c]").is_ok());
+        assert!(glob("[!/]").is_ok());
+
+        // The class matches a single-character file name.
+        let dir =
+            std::env::temp_dir().join(format!("glob-separator-in-class-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("a")).unwrap();
+        fs::write(dir.join("a/b"), b"").unwrap();
+        fs::write(dir.join("a/c"), b"").unwrap();
+        fs::write(dir.join("a/d"), b"").unwrap();
+
+        let pattern = format!("{}/a/[b/c]", dir.display());
+        let mut matches: Vec<_> = glob(&pattern).unwrap().map(|path| path.unwrap()).collect();
+        matches.sort();
+        assert_eq!(matches, vec![dir.join("a/b"), dir.join("a/c")]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     // this test assumes that there is a /root directory and that
