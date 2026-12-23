@@ -924,18 +924,23 @@ fn fill_todo(
             // we can just check for that one entry and potentially recurse
             // right away.
             let special = "." == s || ".." == s;
-            let next_path = if curdir {
+            let path = if curdir {
                 PathBuf::from(s)
             } else {
                 path.join(s)
             };
-            let next_path = PathWrapper::from_path(next_path);
-            if (special && is_dir)
-                || (!special
-                    && (fs::metadata(&next_path).is_ok()
-                        || fs::symlink_metadata(&next_path).is_ok()))
-            {
-                add(todo, next_path);
+            if special {
+                if is_dir {
+                    add(todo, PathWrapper::from_path(path));
+                }
+            } else {
+                // Follow directory symlinks, but keep broken links as non-directory matches.
+                let is_directory = match fs::metadata(&path) {
+                    Ok(metadata) => metadata.is_dir(),
+                    Err(_) if fs::symlink_metadata(&path).is_ok() => false,
+                    Err(_) => return,
+                };
+                add(todo, PathWrapper { path, is_directory });
             }
         }
         (true, true) => {

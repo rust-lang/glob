@@ -334,8 +334,14 @@ fn main() {
 
     assert_eq!(glob_vec("aaa/tomato/tomato.txt/"), Vec::<PathBuf>::new());
 
-    // Ensure to find a broken symlink.
+    // Literal components follow directory links but still match a broken link by name.
+    assert_eq!(glob_vec("dirsym/link/"), vec!(PathBuf::from("dirsym/link")));
+    assert_eq!(
+        glob_vec("dirsym/link/*.md"),
+        vec!(PathBuf::from("dirsym/link/current_dir.md"))
+    );
     assert_eq!(glob_vec("aaa/kazusa"), vec!(PathBuf::from("aaa/kazusa")));
+    assert!(glob_vec("aaa/kazusa/").is_empty());
 
     assert_eq!(glob_vec("aa[a]"), vec!(PathBuf::from("aaa")));
     assert_eq!(glob_vec("aa[abc]"), vec!(PathBuf::from("aaa")));
