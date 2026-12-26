@@ -813,6 +813,19 @@ impl Pattern {
                         _ => true,
                     });
 
+                    // A wildcard can't stand in for the leading `.` of a path
+                    // component, so with `require_literal_leading_dot` an empty
+                    // match must not let a following literal `.` match it
+                    // (e.g. `*.txt` against `.txt`).
+                    if let AnySequence = *token {
+                        if follows_separator
+                            && options.require_literal_leading_dot
+                            && file.clone().next() == Some('.')
+                        {
+                            return SubPatternDoesntMatch;
+                        }
+                    }
+
                     // Empty match
                     match self.matches_from(follows_separator, file.clone(), i + ti + 1, options) {
                         SubPatternDoesntMatch => (), // keep trying
@@ -1451,6 +1464,26 @@ mod test {
         };
         assert!(f(options_not_require_literal_leading_dot));
         assert!(!f(options_require_literal_leading_dot));
+
+        let f = |options| Pattern::new("*.txt").unwrap().matches_with(".txt", options);
+        assert!(f(options_not_require_literal_leading_dot));
+        assert!(!f(options_require_literal_leading_dot));
+
+        let f = |options| {
+            Pattern::new("aaa/*.txt")
+                .unwrap()
+                .matches_with("aaa/.txt", options)
+        };
+        assert!(f(options_not_require_literal_leading_dot));
+        assert!(!f(options_require_literal_leading_dot));
+
+        let f = |options| {
+            Pattern::new("**/.git")
+                .unwrap()
+                .matches_with(".git", options)
+        };
+        assert!(f(options_not_require_literal_leading_dot));
+        assert!(f(options_require_literal_leading_dot));
 
         let f = |options| {
             Pattern::new(".*.*")
