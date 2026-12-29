@@ -673,11 +673,7 @@ impl Pattern {
                                 // collapse consecutive AnyRecursiveSequence to a
                                 // single one
 
-                                let tokens_len = tokens.len();
-
-                                if !(tokens_len > 1
-                                    && tokens[tokens_len - 1] == AnyRecursiveSequence)
-                                {
+                                if tokens.last() != Some(&AnyRecursiveSequence) {
                                     is_recursive = true;
                                     tokens.push(AnyRecursiveSequence);
                                 }
@@ -1239,6 +1235,11 @@ mod test {
         assert!(pat.matches(""));
         assert!(pat.matches(".asdf"));
         assert!(pat.matches("/x/.asdf"));
+
+        // Leading recursive wildcards should also collapse into one token.
+        let single = Pattern::new("**/needle.txt").unwrap();
+        let repeated = Pattern::new("**/**/needle.txt").unwrap();
+        assert_eq!(repeated.tokens, single.tokens);
 
         // collapse consecutive wildcards
         let pat = Pattern::new("some/**/**/needle.txt").unwrap();
